@@ -1,6 +1,3 @@
-rootProject.name = "Comcord"
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
 pluginManagement {
     repositories {
         google {
@@ -13,7 +10,20 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    plugins {
+        id(
+            "org.gradle.toolchains.foojay-resolver-convention",
+        ) version
+            providers.gradleProperty("foojayResolverVersion").get()
+    }
 }
+
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention")
+}
+
+rootProject.name = "Comcord"
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 dependencyResolutionManagement {
     repositories {
