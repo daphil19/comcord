@@ -52,10 +52,9 @@ and [MCP configuration](https://junie.jetbrains.com/docs/junie-cli-mcp-configura
 ## Build notes
 
 - Web targets include JS/IR and Wasm; both share `webMain`.
-- Use JDK 17, Android SDK 37, and Xcode for the iOS targets.
-- AGP 9.3.1 uses the supported Android KMP library plugin in `composeApp` and built-in Kotlin in `androidApp`; no legacy DSL opt-outs. Newer AGP releases are held back to Kotlin 2.4.21's documented compatibility ceiling.
-- Gradle 9.7.0 is Kotlin 2.4.21's documented compatibility ceiling; Gradle 9.8.x is held back.
-- Ktor 3.5.2 matches Trixnity Messenger 4.10.3; coroutines 1.11.0 and Decompose 3.5.0 match its published dependencies.
+- Use JDK 17, Android compile SDK 37.1, and Xcode for the iOS targets. The Android target SDK remains 37.
+- Kotlin 2.5.0 supports AGP through 9.4.1 and Gradle through 9.8.1; the build uses those versions. AGP uses the supported Android KMP library plugin in `composeApp` and built-in Kotlin in `androidApp`; no legacy DSL opt-outs.
+- Messenger 4.12.1 supplies Trixnity 5.12.2 and its storage/crypto dependencies. Its matching Connect2x shared catalog, `20261127.140753`, supplies Comcord's direct peer versions: Ktor 3.5.2, Decompose 3.5.0, coroutines 1.11.0, and Kotlin wrappers 2026.6.1. Update the catalog release alongside Messenger, using the conventions version in that Messenger release's `settings.gradle.kts`. Kotlin, Compose, and the build toolchain remain managed by Comcord.
 - Kotlin wrappers stay on Trixnity's 2026.6.1 baseline: newer wrappers compile but fail Wasm login with an IndexedDB `createIndex` linkage error.
 - Incremental Wasm compilation is temporarily disabled to avoid invalid linked binaries. Restoring it is a follow-up goal; see the [re-enable criteria](docs/agents/desktop-testing.md#wasm-linking-and-incremental-support). Development builds validate the linked application Wasm with Kotlin's managed Node runtime.
 - `terser-webpack-plugin` is an explicit development dependency because `composeApp/webpack.config.d/trixnity.js` imports it for custom production minification. The webpack upgrade stopped supplying it transitively under that name. It can be removed together with the custom minifier configuration if webpack's default minification produces working JS/Wasm bundles with acceptable build times; the current tuning disables expensive compression passes.

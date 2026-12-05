@@ -134,7 +134,11 @@ class TrixnityMatrixSourceSmokeTest {
         storage: File,
     ) {
         val disk =
-            FileSystemSettingsStorage(storage.resolve("view-settings.json").absolutePath.toPath(), FileSystem.SYSTEM)
+            FileSystemSettingsStorage(
+                path = storage.resolve("view-settings.json").absolutePath.toPath(),
+                tmpPath = storage.resolve("view-settings.json.tmp").absolutePath.toPath(),
+                fileSystem = FileSystem.SYSTEM,
+            )
         val settings = MatrixMessengerSettingsHolderImpl(disk)
         settings.init()
         settings.create(client.userId, MatrixMessengerAccountSettingsBase())

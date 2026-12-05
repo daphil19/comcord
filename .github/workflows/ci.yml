@@ -50,7 +50,7 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
 
       - name: Fast static and JVM verification
         run: ./gradlew verifyJvmDev
@@ -111,7 +111,7 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
 
       - name: Verify isolated Matrix workflows
         run: ./gradlew :composeApp:matrixSmokeTest -PmatrixWorkflowsOnly=true
@@ -180,7 +180,7 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
 
       - name: Build Android release artifacts
         run: ./gradlew :androidApp:assembleRelease :androidApp:bundleRelease
