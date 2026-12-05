@@ -60,10 +60,19 @@ kotlin {
 
     android {
         namespace = "dev.phillipslabs.comcord.shared"
-        compileSdk =
-            libs.versions.android.compileSdk
-                .get()
-                .toInt()
+        compileSdk {
+            version =
+                release(
+                    libs.versions.android.compileSdk
+                        .get()
+                        .toInt(),
+                ) {
+                    minorApiLevel =
+                        libs.versions.android.compileSdkMinor
+                            .get()
+                            .toInt()
+                }
+        }
         minSdk =
             libs.versions.android.minSdk
                 .get()
@@ -122,6 +131,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            // Align Messenger's transitive Ktor modules with Comcord's engines.
+            implementation(project.dependencies.platform("io.ktor:ktor-bom:${messengerLibs.versions.ktor.get()}"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material)
@@ -133,34 +144,34 @@ kotlin {
             implementation(libs.androidx.lifecycle.runtime.compose)
 
             implementation(libs.trixnity.messenger)
-            implementation(libs.decompose.extensions)
+            implementation(messengerLibs.decompose)
+            implementation(messengerLibs.decompose.extensions)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
-            implementation(libs.kotlinx.coroutines.test)
+            implementation(messengerLibs.kotlinx.coroutines.test)
         }
         jvmTest.dependencies {
-            implementation(compose.desktop.uiTestJUnit4)
+            implementation(libs.compose.ui.test.junit4)
             implementation(libs.kotlin.test.junit)
         }
         androidMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
+            implementation(messengerLibs.ktor.client.okhttp)
             implementation(libs.compose.ui.tooling.preview)
             implementation(libs.androidx.activity.compose)
         }
         jvmMain.dependencies {
-            implementation(compose.desktop.currentOs)
-            implementation(libs.ktor.client.okhttp)
-            implementation(libs.kotlinx.coroutines.swing)
+            implementation(messengerLibs.ktor.client.okhttp)
+            implementation(messengerLibs.kotlinx.coroutines.swing)
         }
         webMain.dependencies {
             // webpack.config.d/trixnity.js explicitly imports this custom production minifier.
             // Keep it declared directly; remove it with that configuration if default
             // minification is verified to produce working bundles in acceptable build time.
-            implementation(devNpm("terser-webpack-plugin", libs.versions.terserWebpackPlugin.get()))
+            npmDev("terser-webpack-plugin", libs.versions.terserWebpackPlugin.get())
 //            implementation(npm("copy-webpack-plugin", libs.versions.copyWebpackPlugin.get()))
-            implementation(project.dependencies.platform(libs.kotlin.wrappers.bom))
-            implementation(libs.kotlin.browser)
+            implementation(project.dependencies.platform(messengerLibs.kotlin.wrappers.bom))
+            implementation(messengerLibs.kotlin.browser)
         }
     }
 }

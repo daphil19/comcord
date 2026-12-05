@@ -29,6 +29,16 @@ Report checks that could not run rather than treating partial coverage as comple
 1. Check published metadata and release requirements for the selected version.
    Distinguish dependencies Comcord uses directly from SDK internals supplied
    transitively. Record the reason for deliberate version overrides.
+   For every Messenger upgrade, select its matching Connect2x shared catalog in
+   `settings.gradle.kts`: read the c2x settings-plugin version in the selected
+   Messenger tag's `settings.gradle.kts` and use that exact timestamp for
+   `de.connect2x.conventions:c2x-shared-catalog`. Messenger 4.12.1 uses
+   `20261127.140753`. Do not update the catalog independently to the latest
+   release. Use `messengerLibs` aliases for shared peers; Kotlin, Compose and the
+   build toolchain remain in Comcord's catalog. The imported catalog supplies
+   requested versions, not strict transitive alignment: inspect the resolved
+   platform graphs too. Keep Ktor's BOM on the imported Ktor version. Any future
+   catalog version override needs a recorded reason and the runtime checks below.
 2. Run `./gradlew verifyJvmDev` before expensive platform linking. This already
    runs ktlint, Detekt, and JVM/Android host tests and compiles JVM test sources,
    including smoke-test sources. Fix failures here before broadening the build.
