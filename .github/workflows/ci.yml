@@ -63,11 +63,17 @@ jobs:
             :composeApp:compileKotlinJs \
             :composeApp:compileKotlinWasmJs \
             :composeApp:validateWasmDevelopment \
-            :composeApp:jsBrowserProductionWebpack \
-            :composeApp:wasmJsBrowserProductionWebpack \
             :composeApp:jvmTest \
             :composeApp:testAndroidHostTest \
             :androidApp:test
+
+      # Separate invocations keep JS minification and Binaryen's Wasm optimizer
+      # from competing for memory on the same hosted runner.
+      - name: Build JS production bundle
+        run: ./gradlew :composeApp:jsBrowserProductionWebpack
+
+      - name: Build Wasm production bundle
+        run: ./gradlew :composeApp:wasmJsBrowserProductionWebpack
 
       - name: Verify JS and Wasm browser tests
         run: |
