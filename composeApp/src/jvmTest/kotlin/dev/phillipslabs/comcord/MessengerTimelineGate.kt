@@ -278,21 +278,7 @@ class MessengerTimelineGate private constructor(
 
     suspend fun prepareEncryptedChannel() =
         withTimeout(90_000) {
-            synapse.register("bob", "bobpass")
-            val clients = messenger.di.get<MatrixClients>()
-            val auth =
-                MatrixClientAuthProviderData
-                    .classicLoginWithPassword(
-                        baseUrl = Url(synapse.url),
-                        identifier = IdentifierType.User("bob"),
-                        password = "bobpass",
-                    ).getOrThrow()
-            check(clients.create(auth) == MatrixClients.CreateResult.Success)
-            val bob =
-                clients
-                    .first { values -> values.values.any { it.userId.full == "@bob:localhost" } }
-                    .values
-                    .first { it.userId.full == "@bob:localhost" }
+            val bob = createBobClient()
             bob.startSync()
             val room =
                 bob.api.room
@@ -335,6 +321,39 @@ class MessengerTimelineGate private constructor(
             encryptedRoom = room
         }
 
+    suspend fun inviteBobToRoom(roomId: RoomId): MatrixClient =
+        withTimeout(90_000) {
+            val bob = createBobClient()
+            client.api.room
+                .inviteUser(roomId, bob.userId)
+                .getOrThrow()
+            bob.api.room
+                .joinRoom(roomId)
+                .getOrThrow()
+            bob.startSync()
+            bob.room.getById(roomId).first { it != null }
+            bob
+        }
+
+    private suspend fun createBobClient(): MatrixClient {
+        synapse.register("bob", "bobpass")
+        val clients = messenger.di.get<MatrixClients>()
+        val auth =
+            MatrixClientAuthProviderData
+                .classicLoginWithPassword(
+                    baseUrl = Url(synapse.url),
+                    identifier = IdentifierType.User("bob"),
+                    password = "bobpass",
+                ).getOrThrow()
+        check(clients.create(auth) == MatrixClients.CreateResult.Success)
+        val bob =
+            clients
+                .first { values -> values.values.any { it.userId.full == "@bob:localhost" } }
+                .values
+                .first { it.userId.full == "@bob:localhost" }
+        return bob
+    }
+
     fun bodyCount(body: String): Int =
         current?.vm?.elements?.value?.count {
             (it.element.value as? RoomMessageTimelineElementViewModel<*>)?.body == body
@@ -350,13 +369,20 @@ class MessengerTimelineGate private constructor(
     suspend fun awaitSyncedBody(
         roomId: RoomId,
         body: String,
+    ) = awaitSyncedBody(client, roomId, body)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    suspend fun awaitSyncedBody(
+        observer: MatrixClient,
+        roomId: RoomId,
+        body: String,
     ) = withTimeout(20_000) {
-        client.room
+        observer.room
             .getById(roomId)
             .filterNotNull()
             .map { it.lastEventId }
             .filterNotNull()
-            .flatMapLatest { client.room.getTimelineEvent(roomId, it) }
+            .flatMapLatest { observer.room.getTimelineEvent(roomId, it) }
             .first { (it?.content?.getOrNull() as? RoomMessageEventContent.TextBased.Text)?.body == body }
     }
 

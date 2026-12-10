@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,7 @@ import de.connect2x.trixnity.messenger.viewmodel.MatrixClientViewModelContextImp
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.TimelineViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.TimelineViewModelFactory
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.BaseTimelineElementHolderViewModel
+import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.OutboxElementHolderViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.TimelineElementViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.message.EncryptedErrorTimelineElementViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.message.EncryptedWaitTimelineElementViewModel
@@ -69,6 +71,7 @@ internal fun ChannelTimeline(
     messenger: MatrixMessenger,
     accountId: String,
     roomId: String,
+    composerPlaceholder: String,
     modifier: Modifier = Modifier,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
@@ -98,7 +101,7 @@ internal fun ChannelTimeline(
             lifecycle.resume()
             onDispose { lifecycle.destroy() }
         }
-        MessageTimeline(vm, onRetry = { attempt++ }, modifier = modifier)
+        MessageTimeline(vm, composerPlaceholder, onRetry = { attempt++ }, modifier = modifier)
     }
 }
 
@@ -106,6 +109,7 @@ internal fun ChannelTimeline(
 @Composable
 private fun MessageTimeline(
     vm: TimelineViewModel,
+    composerPlaceholder: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -121,6 +125,14 @@ private fun MessageTimeline(
     val scrollTo by vm.scrollTo.collectAsState()
     val list = rememberLazyListState()
     var loadError by remember { mutableStateOf<String?>(null) }
+    var pendingSendAfter by remember { mutableStateOf<String?>(null) }
+    val latestOutgoing = displayElements.lastOrNull { it.isByMe }
+    LaunchedEffect(pendingSendAfter, latestOutgoing?.key) {
+        if (pendingSendAfter != null && latestOutgoing != null && latestOutgoing.key != pendingSendAfter) {
+            list.scrollToItem(displayElements.indexOf(latestOutgoing) + 1)
+            pendingSendAfter = null
+        }
+    }
     LaunchedEffect(vm, list) {
         observeTimelinePaging(
             vm,
@@ -158,7 +170,7 @@ private fun MessageTimeline(
         }
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().testTag("timeline"),
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("timeline"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "history-boundary") {
@@ -166,6 +178,10 @@ private fun MessageTimeline(
             }
             items(displayElements, key = { it.key }) { holder -> TimelineMessage(holder) }
         }
+        ChannelComposer(vm.inputAreaViewModel, composerPlaceholder, onSend = {
+            // Wait for the SDK to append this send before revealing it in the manual viewport.
+            pendingSendAfter = latestOutgoing?.key.orEmpty()
+        })
     }
 }
 
@@ -208,11 +224,15 @@ private suspend fun observeTimelinePaging(
 private fun TimelineMessage(holder: BaseTimelineElementHolderViewModel) {
     val element by holder.element.collectAsState()
     if (element == TimelineElementViewModel.Empty) return
+    val isSent by holder.isSent.collectAsState()
+    val sendError by holder.sendError.collectAsState()
+    val outbox = holder as? OutboxElementHolderViewModel
+    val canRetry by remember(outbox) { outbox?.canRetrySend ?: MutableStateFlow(false) }.collectAsState()
     val sender by holder.sender.collectAsState()
     val noImage = remember { MutableStateFlow<ByteArray?>(null) }
     val bytes by (sender?.image ?: noImage).collectAsState()
     val avatar = remember(bytes) { bytes?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.testTag("timeline-message"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
@@ -239,6 +259,36 @@ private fun TimelineMessage(holder: BaseTimelineElementHolderViewModel) {
                     else -> "Unsupported message"
                 },
             )
+            if (holder.isByMe) {
+                MessageSendStatus(isSent, sendError, outbox != null, canRetry, onRetry = { outbox?.retrySend() })
+            }
+        }
+    }
+}
+
+/** Messenger owns outgoing state; this renders its confirmation/errors and forwards Retry. */
+@Composable
+private fun MessageSendStatus(
+    isSent: Boolean,
+    sendError: String?,
+    isOutbox: Boolean,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+) {
+    Column {
+        when {
+            sendError != null -> {
+                Text("Failed to send: $sendError", color = MaterialTheme.colorScheme.error)
+                if (canRetry) Button(onClick = onRetry) { Text("Retry") }
+            }
+
+            isSent -> {
+                Text("Sent")
+            }
+
+            isOutbox -> {
+                Text("Sending")
+            }
         }
     }
 }

@@ -9,7 +9,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import de.connect2x.trixnity.core.model.events.m.room.PowerLevelsEventContent
+import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.message.RoomMessageTimelineElementViewModel
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 import org.junit.Rule
@@ -35,8 +37,13 @@ class MemberListSmokeTest {
                 val timelines = TimelineProbe(fixture.messenger)
                 compose.setContent { fixture.ProductionContent() }
                 compose.waitUntil(30_000) {
-                    compose.onAllNodes(hasText("Gate A message 39")).fetchSemanticsNodes().isNotEmpty()
+                    timelines.sessions.lastOrNull()?.vm?.elements?.value?.any {
+                        (it.element.value as? RoomMessageTimelineElementViewModel<*>)?.body == "Gate A message 39"
+                    } == true
                 }
+                // The composer reduces the viewport; this scenario tests Member List layout/lifetime.
+                compose.onNodeWithTag("timeline").performScrollToNode(hasText("Gate A message 39"))
+                compose.onNodeWithText("Gate A message 39").assertIsDisplayed()
                 val original = timelines.sessions.single().vm
                 val fullWidth =
                     compose

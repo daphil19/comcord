@@ -655,7 +655,13 @@ private fun ChatPanel(
             Text("Select a Channel or DM to read messages", color = TextMuted)
         } else if (foreground) {
             key(account.accountId, selected) {
-                ChannelTimeline(messenger, account.accountId, selected, Modifier.weight(1f))
+                ChannelTimeline(
+                    messenger,
+                    account.accountId,
+                    selected,
+                    composerPlaceholder(account),
+                    Modifier.weight(1f),
+                )
             }
         }
     }
