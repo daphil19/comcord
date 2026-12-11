@@ -78,7 +78,7 @@ private val ChannelPanelBg = Color(0xFF21252E)
 private val ChatPanelBg = Color(0xFF2A2E38)
 private val Accent = Color(0xFF4E69FF)
 private val TextStrong = Color(0xFFE6E8EE)
-private val TextMuted = Color(0xFFA7ACB7)
+internal val TextMuted = Color(0xFFA7ACB7)
 
 @Composable
 fun App(

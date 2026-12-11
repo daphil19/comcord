@@ -33,7 +33,7 @@ internal fun ChannelComposer(
             value = inputText.text,
             onValueChange = { input.textField.update(it) },
             modifier = Modifier.weight(1f).testTag("composer"),
-            placeholder = { Text(placeholder) },
+            placeholder = { Text(placeholder, color = TextMuted) },
             enabled = isAllowedToSendMessages,
         )
         Button(
