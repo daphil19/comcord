@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,12 +28,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.DefaultComponentContext
@@ -47,6 +50,7 @@ import de.connect2x.trixnity.messenger.viewmodel.room.timeline.TimelineViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.TimelineViewModelFactory
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.BaseTimelineElementHolderViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.OutboxElementHolderViewModel
+import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.TimelineElementHolderViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.TimelineElementViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.message.EncryptedErrorTimelineElementViewModel
 import de.connect2x.trixnity.messenger.viewmodel.room.timeline.elements.message.EncryptedWaitTimelineElementViewModel
@@ -59,8 +63,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -124,6 +132,16 @@ private fun MessageTimeline(
     val sdkError by vm.error.collectAsState()
     val scrollTo by vm.scrollTo.collectAsState()
     val list = rememberLazyListState()
+    TimelineReadViewport(
+        list = list,
+        latestHolder =
+            displayElements.lastOrNull {
+                it is TimelineElementHolderViewModel
+            } as? TimelineElementHolderViewModel,
+        canLoadAfter = vm.canLoadAfter,
+        onMarkAsRead = vm::markAsRead,
+    )
+    LaunchedEffect(vm) { revealLatestMessages(vm) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var pendingSendAfter by remember { mutableStateOf<String?>(null) }
     val latestOutgoing = displayElements.lastOrNull { it.isByMe }
@@ -182,6 +200,44 @@ private fun MessageTimeline(
             // Wait for the SDK to append this send before revealing it in the manual viewport.
             pendingSendAfter = latestOutgoing?.key.orEmpty()
         })
+    }
+}
+
+private suspend fun revealLatestMessages(vm: TimelineViewModel) {
+    val initialTarget = vm.scrollTo.filterNotNull().first()
+    vm.elements.first { elements -> elements.any { it.key == initialTarget } }
+    vm.scrollTo.first { it == null }
+    val canLoadAfter = vm.canLoadAfter.filterNotNull().first()
+    val latest = vm.elements.value.lastOrNull { it is TimelineElementHolderViewModel }
+    // Messenger starts at the latest event when there is no earlier read anchor to restore.
+    if (canLoadAfter || latest?.key != initialTarget) vm.jumpToEndOfTimeline()
+}
+
+/** The foreground timeline acknowledges the latest synced message once it is visible. */
+@Composable
+private fun TimelineReadViewport(
+    list: LazyListState,
+    latestHolder: TimelineElementHolderViewModel?,
+    canLoadAfter: StateFlow<Boolean?>,
+    onMarkAsRead: suspend (String) -> Unit,
+) {
+    val window = LocalWindowInfo.current
+    val forwardHistoryRemaining by canLoadAfter.collectAsState()
+    val latestMessage = latestHolder?.element?.collectAsState()?.value
+    val latestMessageKey by rememberUpdatedState(
+        latestHolder?.key?.takeIf { latestMessage is TimelineElementViewModel.Message<*> },
+    )
+    LaunchedEffect(list, window, onMarkAsRead) {
+        snapshotFlow {
+            latestMessageKey?.takeIf { key ->
+                window.isWindowFocused && forwardHistoryRemaining == false &&
+                    list.layoutInfo.visibleItemsInfo.any { it.key == key }
+            }
+        }.filterNotNull().conflate().collect { latestVisible ->
+            if (window.isWindowFocused && forwardHistoryRemaining == false && latestMessageKey == latestVisible) {
+                onMarkAsRead(latestVisible)
+            }
+        }
     }
 }
 

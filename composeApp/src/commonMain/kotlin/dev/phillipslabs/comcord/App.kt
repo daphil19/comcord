@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -346,6 +347,7 @@ internal fun ComcordAccountShell(
     val state by store.state.collectAsState()
     var showChannels by remember { mutableStateOf(false) }
     var showMemberList by remember { mutableStateOf(false) }
+    val joinedRoomId = state.selectedRoom?.takeIf { it.preview == null }?.id
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val compact = maxWidth < 900.dp
         Row(modifier = Modifier.fillMaxSize()) {
@@ -361,7 +363,7 @@ internal fun ComcordAccountShell(
                             Button(onClick = { showChannels = !showChannels }) { Text("Channels and DMs") }
                         }
                         Spacer(Modifier.weight(1f))
-                        if (state.selectedRoomId != null) {
+                        if (joinedRoomId != null) {
                             Button(onClick = { showMemberList = !showMemberList }) {
                                 Text(if (showMemberList) "Hide Member List" else "Show Member List")
                             }
@@ -372,18 +374,15 @@ internal fun ComcordAccountShell(
                     ChannelPanel(state, store, onSelect = { showChannels = false })
                 } else {
                     ChatPanel(
-                        selectedChannel = state.selectedRoom?.name ?: "Select a Channel",
-                        roomsCount = state.rooms.size,
-                        syncStateLabel = state.directory.syncStateLabel,
+                        account = state,
                         store = store,
                         messenger = messenger,
                         foreground = foreground,
                     )
                 }
             }
-            val selectedRoomId = state.selectedRoomId
-            if (showMemberList && selectedRoomId != null && foreground) {
-                MemberList(messenger, state.accountId, selectedRoomId)
+            if (showMemberList && joinedRoomId != null && foreground) {
+                MemberList(messenger, state.accountId, joinedRoomId)
             }
         }
     }
@@ -417,6 +416,7 @@ private fun ServerRail(
                 label = label,
                 active = server.id == state.selectedServerId,
                 description = server.name,
+                unreadIndicators = server.unreadIndicators,
                 onClick = { store.selectServer(server.id) },
             )
         }
@@ -458,6 +458,7 @@ private fun ServerDot(
     label: String,
     active: Boolean,
     description: String,
+    unreadIndicators: UnreadIndicators = UnreadIndicators(),
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -466,16 +467,28 @@ private fun ServerDot(
         state = rememberTooltipState(),
     ) {
         Box(
-            modifier =
-                Modifier
-                    .semantics { contentDescription = description }
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(if (active) 16.dp else 24.dp))
-                    .background(if (active) Accent else Color(0xFF2A2D36))
-                    .clickable(onClick = onClick),
+            Modifier
+                .size(48.dp)
+                .semantics { contentDescription = description }
+                .unreadSemantics(unreadIndicators)
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = label, color = TextStrong, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(if (active) 16.dp else 24.dp))
+                    .background(if (active) Accent else Color(0xFF2A2D36)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = label, color = TextStrong, fontWeight = FontWeight.Bold)
+            }
+            if (unreadIndicators.dot) {
+                UnreadDot(Modifier.align(Alignment.CenterStart).offset(x = (-4).dp))
+            }
+            if (unreadIndicators.mentions > 0) {
+                MentionBadge(unreadIndicators.mentions, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp))
+            }
         }
     }
 }
@@ -575,10 +588,12 @@ private fun ChannelRow(
     store: AccountStore,
     onSelect: () -> Unit = {},
 ) {
+    val unreadIndicators = channel.unreadIndicators
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .unreadSemantics(unreadIndicators)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) Color(0xFF343A47) else Color(0xFF2A2E37))
                 .clickable {
@@ -588,22 +603,34 @@ private fun ChannelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (directMessage) {
-            DirectMessageAvatar(channel, store)
+            RoomAvatar(channel, store)
             Spacer(Modifier.width(8.dp))
         }
         Text(
             text = if (directMessage) channel.name else "#${channel.name}",
-            color = TextStrong,
+            color = if (channel.muted) TextMuted else TextStrong,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (channel.preview != null) {
+            Spacer(Modifier.width(8.dp))
+            Text("Joinable", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (unreadIndicators.dot) {
+            Spacer(Modifier.width(8.dp))
+            UnreadDot()
+        }
+        if (unreadIndicators.mentions > 0) {
+            Spacer(Modifier.width(8.dp))
+            MentionBadge(unreadIndicators.mentions)
+        }
     }
 }
 
 @Composable
-private fun DirectMessageAvatar(
+internal fun RoomAvatar(
     channel: RoomUi,
     store: AccountStore,
 ) {
@@ -630,13 +657,13 @@ private fun DirectMessageAvatar(
 
 @Composable
 private fun ChatPanel(
-    selectedChannel: String,
-    roomsCount: Int,
-    syncStateLabel: String,
+    account: AccountState,
     store: AccountStore,
     messenger: MatrixMessenger,
     foreground: Boolean,
 ) {
+    val selected = account.selectedRoom
+    val preview = selected?.preview
     Column(
         modifier =
             Modifier
@@ -644,21 +671,32 @@ private fun ChatPanel(
                 .background(ChatPanelBg)
                 .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Text(text = selectedChannel, color = TextStrong, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        if (selected != null && preview != null) {
+            if (foreground) {
+                key(account.accountId, selected.id) {
+                    ChannelPreview(selected, preview, store, messenger)
+                }
+            }
+            return@Column
+        }
+        Text(
+            text = selected?.name ?: "Select a Channel",
+            color = TextStrong,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
         Spacer(modifier = Modifier.height(14.dp))
-        Text("Synced rooms in view: $roomsCount", color = TextMuted)
+        Text("Synced rooms in view: ${account.rooms.size}", color = TextMuted)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("State: $syncStateLabel", color = TextMuted)
-        val account by store.state.collectAsState()
-        val selected = account.selectedRoomId
+        Text("State: ${account.directory.syncStateLabel}", color = TextMuted)
         if (selected == null) {
             Text("Select a Channel or DM to read messages", color = TextMuted)
         } else if (foreground) {
-            key(account.accountId, selected) {
+            key(account.accountId, selected.id) {
                 ChannelTimeline(
                     messenger,
                     account.accountId,
-                    selected,
+                    selected.id,
                     composerPlaceholder(account),
                     Modifier.weight(1f),
                 )

@@ -17,6 +17,7 @@ import de.connect2x.trixnity.core.model.events.m.space.ChildEventContent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -42,33 +43,46 @@ internal fun observeRoomDirectory(matrixClient: MatrixClient): Flow<MatrixDirect
             .map { rooms -> rooms.toList() }
 
     val directFlow = matrixClient.user.getAccountData<DirectEventContent>()
-    return combine(roomsFlow, directFlow) { rooms, direct -> rooms to direct?.mappings.orEmpty() }
-        .flatMapLatest { (rooms, direct) ->
-            val joinedRooms = rooms.filter { it.membership == Membership.JOIN }
-            val spaces = joinedRooms.filter { it.createEventContent?.type == RoomType.Space }
-            combine(
-                observeChildren(matrixClient, spaces),
-                observeDirectMessages(matrixClient, rooms, direct),
-                syncLabelFlow,
-            ) { children, directMessages, syncLabel ->
-                MatrixDirectory(
-                    channels =
-                        joinedRooms
-                            .filter { it.createEventContent?.type != RoomType.Space }
-                            .map { RoomUi(it.roomId.full, it.displayName()) },
-                    directMessages = directMessages,
-                    spaces =
-                        spaces.map {
-                            SpaceSnapshot(
-                                it.roomId.full,
-                                it.displayName(),
-                                children[it.roomId.full].orEmpty(),
-                            )
-                        },
-                    syncStateLabel = syncLabel,
-                )
+    val directory =
+        combine(roomsFlow, directFlow) { rooms, direct -> rooms to direct?.mappings.orEmpty() }
+            .flatMapLatest { (rooms, direct) ->
+                val joinedRooms = rooms.filter { it.membership == Membership.JOIN }
+                val spaces = joinedRooms.filter { it.createEventContent?.type == RoomType.Space }
+                combine(
+                    observeChildren(matrixClient, spaces),
+                    observeDirectMessages(matrixClient, rooms, direct),
+                    syncLabelFlow,
+                ) { children, directMessages, syncLabel ->
+                    MatrixDirectory(
+                        channels =
+                            joinedRooms
+                                .filter { it.createEventContent?.type != RoomType.Space }
+                                .map { RoomUi(it.roomId.full, it.displayName()) },
+                        directMessages = directMessages,
+                        spaces =
+                            spaces.map {
+                                SpaceSnapshot(
+                                    it.roomId.full,
+                                    it.displayName(),
+                                    children[it.roomId.full].orEmpty(),
+                                )
+                            },
+                        syncStateLabel = syncLabel,
+                    )
+                }
             }
-        }
+    val joinedConversations =
+        roomsFlow
+            .map { rooms ->
+                rooms.filter(Room::isJoinedConversation).associate { it.roomId to it.encrypted }
+            }.distinctUntilChanged()
+    val indicators = observeConversationUnread(matrixClient, joinedConversations)
+    return combine(directory.withChannelDiscovery(matrixClient), indicators) { snapshot, unread ->
+        snapshot.copy(
+            channels = snapshot.channels.map { unread[it.id]?.applyTo(it) ?: it },
+            directMessages = snapshot.directMessages.map { unread[it.id]?.applyTo(it) ?: it },
+        )
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,7 +102,13 @@ private fun observeChildren(
                         combine(
                             states.map { (id, event) ->
                                 event.map { state ->
-                                    state?.content?.takeIf { it.via.isNotEmpty() }?.let { SpaceChild(id, it.order) }
+                                    state?.content?.takeIf { it.via.isNotEmpty() }?.let {
+                                        SpaceChild(
+                                            id,
+                                            it.order,
+                                            it.via,
+                                        )
+                                    }
                                 }
                             },
                         ) { links -> space.roomId.full to links.filterNotNull() }
@@ -97,6 +117,9 @@ private fun observeChildren(
             },
         ) { it.toMap() }
     }
+
+private fun Room.isJoinedConversation(): Boolean =
+    membership == Membership.JOIN && createEventContent?.type != RoomType.Space
 
 private fun Room.displayName(): String = name?.explicitName?.takeIf { it.isNotBlank() } ?: roomId.full
 

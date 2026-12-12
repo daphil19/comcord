@@ -31,9 +31,12 @@ import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.client.room
 import de.connect2x.trixnity.client.room.message.text
 import de.connect2x.trixnity.clientserverapi.client.MatrixClientAuthProviderData
+import de.connect2x.trixnity.clientserverapi.client.MatrixClientServerApiClient
 import de.connect2x.trixnity.clientserverapi.client.classicLoginWithPassword
+import de.connect2x.trixnity.clientserverapi.client.useApi
 import de.connect2x.trixnity.clientserverapi.model.authentication.IdentifierType
 import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.InitialStateEvent
 import de.connect2x.trixnity.core.model.events.m.room.EncryptedMessageEventContent
 import de.connect2x.trixnity.core.model.events.m.room.EncryptionEventContent
@@ -410,6 +413,24 @@ class MessengerTimelineGate private constructor(
             roomId,
             RoomMessageEventContent.TextBased.Text(body),
         ).getOrThrow()
+
+    suspend fun withSecondParticipant(action: suspend (MatrixClientServerApiClient) -> Unit) {
+        synapse.register("bob", "bobpass")
+        val bob = UserId("@bob:localhost")
+        val auth =
+            MatrixClientAuthProviderData
+                .classicLoginWithPassword(Url(synapse.url), IdentifierType.User("bob"), "bobpass")
+                .getOrThrow()
+        auth.useApi { api ->
+            for (room in listOf(roomA, roomB)) {
+                client.api.room
+                    .inviteUser(room, bob)
+                    .getOrThrow()
+                check(api.room.joinRoom(room).getOrThrow() == room)
+            }
+            action(api)
+        }
+    }
 
     override fun close() {
         try {

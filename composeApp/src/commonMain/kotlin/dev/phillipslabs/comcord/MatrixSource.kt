@@ -30,15 +30,37 @@ val BUILT_IN_VIEWS =
 
 const val ALL_ROOMS_VIEW_ID = "all-rooms"
 
+data class UnreadIndicators(
+    val dot: Boolean = false,
+    val mentions: Int = 0,
+)
+
 data class RailDestinationUi(
     val id: String,
     val name: String,
+    val unreadIndicators: UnreadIndicators = UnreadIndicators(),
 )
 
 data class RoomUi(
     val id: String,
     val name: String,
     val avatarUrl: String? = null,
+    val unread: Boolean = false,
+    val mentionCount: Int = 0,
+    val muted: Boolean = false,
+    val preview: ChannelPreviewSummary? = null,
+) {
+    val unreadIndicators: UnreadIndicators get() =
+        if (preview == null) UnreadIndicators(dot = unread && !muted, mentions = mentionCount) else UnreadIndicators()
+}
+
+data class ChannelPreviewSummary(
+    val joinRule: String,
+    val topic: String? = null,
+    val memberCount: Long? = null,
+    val worldReadable: Boolean = false,
+    val canJoin: Boolean = false,
+    val via: Set<String> = emptySet(),
 )
 
 data class RoomDirectoryState(
@@ -46,6 +68,7 @@ data class RoomDirectoryState(
     val channelsByServer: Map<String, List<RoomUi>>,
     val syncStateLabel: String,
     val categoriesByServer: Map<String, List<CategoryUi>> = emptyMap(),
+    val viewIndicators: Map<String, UnreadIndicators> = emptyMap(),
 )
 
 fun emptyRoomDirectory() =
@@ -55,12 +78,14 @@ fun emptyRoomDirectory() =
         syncStateLabel = "Starting sync",
     )
 
-/** Joined Matrix state, without SDK types or parent claims. */
+/** Matrix directory state, without SDK types or parent claims. */
 data class MatrixDirectory(
     val channels: List<RoomUi> = emptyList(),
     val spaces: List<SpaceSnapshot> = emptyList(),
     val directMessages: List<RoomUi> = emptyList(),
     val syncStateLabel: String = "Starting sync",
+    val joinableChannels: List<RoomUi> = emptyList(),
+    val discoverableSpaces: List<SpaceSnapshot> = emptyList(),
 )
 
 data class SpaceSnapshot(
@@ -72,6 +97,7 @@ data class SpaceSnapshot(
 data class SpaceChild(
     val id: String,
     val order: String? = null,
+    val via: Set<String> = emptySet(),
 )
 
 data class CategoryUi(
