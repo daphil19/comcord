@@ -30,22 +30,34 @@ val BUILT_IN_VIEWS =
 
 const val ALL_ROOMS_VIEW_ID = "all-rooms"
 
+data class UnreadIndicators(
+    val dot: Boolean = false,
+    val mentions: Int = 0,
+)
+
 data class RailDestinationUi(
     val id: String,
     val name: String,
+    val unreadIndicators: UnreadIndicators = UnreadIndicators(),
 )
 
 data class RoomUi(
     val id: String,
     val name: String,
     val avatarUrl: String? = null,
-)
+    val unread: Boolean = false,
+    val mentionCount: Int = 0,
+    val muted: Boolean = false,
+) {
+    val unreadIndicators: UnreadIndicators get() = UnreadIndicators(dot = unread && !muted, mentions = mentionCount)
+}
 
 data class RoomDirectoryState(
     val servers: List<RailDestinationUi>,
     val channelsByServer: Map<String, List<RoomUi>>,
     val syncStateLabel: String,
     val categoriesByServer: Map<String, List<CategoryUi>> = emptyMap(),
+    val viewIndicators: Map<String, UnreadIndicators> = emptyMap(),
 )
 
 fun emptyRoomDirectory() =

@@ -15,7 +15,10 @@ data class AccountState(
     val hiddenViewIds: Set<String> = emptySet(),
     val collapsedCategoryIds: Set<String> = emptySet(),
 ) {
-    val visibleViews: List<RailDestinationUi> get() = BUILT_IN_VIEWS.filter { it.id !in hiddenViewIds }
+    val visibleViews: List<RailDestinationUi> get() =
+        BUILT_IN_VIEWS.filter { it.id !in hiddenViewIds }.map { view ->
+            view.copy(unreadIndicators = directory.viewIndicators[view.id] ?: UnreadIndicators())
+        }
     val destinations: List<RailDestinationUi> get() = visibleViews + directory.servers
     val categories: List<CategoryUi> get() = directory.categoriesByServer[selectedServerId].orEmpty()
     val uncategorizedChannels: List<RoomUi> get() = directory.channelsByServer[selectedServerId].orEmpty()

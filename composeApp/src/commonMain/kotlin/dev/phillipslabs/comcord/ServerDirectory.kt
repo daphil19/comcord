@@ -47,11 +47,24 @@ internal fun MatrixDirectory.projectDirectory(): RoomDirectoryState {
             .mapTo(mutableSetOf()) { it.id }
     uncategorized[ORPHAN_ROOMS_VIEW_ID] = joinedChannels.filter { it.id !in containedIds }.sortedBy { it.name }
     return RoomDirectoryState(
-        servers = servers.map { RailDestinationUi(it.id, it.name) },
+        servers =
+            servers.map { server ->
+                val rooms = uncategorized[server.id].orEmpty() + categories[server.id].orEmpty().flatMap { it.channels }
+                RailDestinationUi(server.id, server.name, rooms.aggregateUnreadIndicators())
+            },
         channelsByServer = uncategorized,
         syncStateLabel = syncStateLabel,
         categoriesByServer = categories,
+        viewIndicators =
+            BUILT_IN_VIEWS.associate { view ->
+                view.id to uncategorized[view.id].orEmpty().aggregateUnreadIndicators()
+            },
     )
+}
+
+private fun List<RoomUi>.aggregateUnreadIndicators(): UnreadIndicators {
+    val indicators = distinctBy { it.id }.map { it.unreadIndicators }
+    return UnreadIndicators(dot = indicators.any { it.dot }, mentions = indicators.sumOf { it.mentions })
 }
 
 private const val MAX_CHILD_ORDER_LENGTH = 50

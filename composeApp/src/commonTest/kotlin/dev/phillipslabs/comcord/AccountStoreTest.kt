@@ -14,6 +14,93 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountStoreTest {
     @Test
+    fun sharedUnreadChannelUpdatesBothServersAndAllRooms() =
+        runTest {
+            val source = FakeMatrixSource("alice")
+            val store = AccountStore(source, backgroundScope)
+            val channel = RoomUi("shared", "Shared", unread = true, mentionCount = 2)
+            val snapshot =
+                MatrixDirectory(
+                    channels = listOf(channel),
+                    spaces =
+                        listOf(
+                            SpaceSnapshot("one", "One", listOf(SpaceChild("shared"), SpaceChild("category"))),
+                            SpaceSnapshot("category", "Category", listOf(SpaceChild("shared"))),
+                            SpaceSnapshot("two", "Two", listOf(SpaceChild("shared"))),
+                        ),
+                )
+            source.emitSnapshot(snapshot)
+            runCurrent()
+
+            val destinations = setOf("one", "two", ALL_ROOMS_VIEW_ID)
+            assertEquals(
+                destinations.associateWith { UnreadIndicators(dot = true, mentions = 2) },
+                store.state.value.destinations
+                    .filter { it.id in destinations }
+                    .associate { it.id to it.unreadIndicators },
+            )
+            store.selectServer("two")
+            assertEquals(
+                UnreadIndicators(dot = true, mentions = 2),
+                store.state.value.rooms
+                    .single()
+                    .unreadIndicators,
+            )
+
+            source.emitSnapshot(snapshot.copy(channels = listOf(channel.copy(unread = false, mentionCount = 0))))
+            runCurrent()
+            assertTrue(
+                store.state.value.destinations
+                    .all { it.unreadIndicators == UnreadIndicators() },
+            )
+            assertEquals(
+                UnreadIndicators(),
+                store.state.value.rooms
+                    .single()
+                    .unreadIndicators,
+            )
+        }
+
+    @Test
+    fun mutedChannelContributesMentionsWithoutLightingItsServerOrOrphanView() =
+        runTest {
+            val source = FakeMatrixSource("alice")
+            val store = AccountStore(source, backgroundScope)
+            val muted = RoomUi("muted", "Muted", unread = true, mentionCount = 2, muted = true)
+            val orphan = RoomUi("orphan", "Orphan", unread = true, mentionCount = 1, muted = true)
+            source.emitSnapshot(
+                MatrixDirectory(
+                    channels = listOf(muted, orphan),
+                    spaces =
+                        listOf(
+                            SpaceSnapshot("server", "Server", listOf(SpaceChild("muted"), SpaceChild("joinable"))),
+                            SpaceSnapshot("joinable-only", "Joinable only", listOf(SpaceChild("joinable"))),
+                        ),
+                ),
+            )
+            runCurrent()
+
+            assertEquals(
+                mapOf(
+                    DIRECT_MESSAGES_VIEW_ID to UnreadIndicators(),
+                    ALL_ROOMS_VIEW_ID to UnreadIndicators(mentions = 3),
+                    ORPHAN_ROOMS_VIEW_ID to UnreadIndicators(mentions = 1),
+                    "server" to UnreadIndicators(mentions = 2),
+                    "joinable-only" to UnreadIndicators(),
+                ),
+                store.state.value.destinations
+                    .associate { it.id to it.unreadIndicators },
+            )
+            store.selectServer("server")
+            assertEquals(
+                UnreadIndicators(mentions = 2),
+                store.state.value.rooms
+                    .single()
+                    .unreadIndicators,
+            )
+        }
+
+    @Test
     fun roomListFollowsTheAccountSource() =
         runTest {
             val source = FakeMatrixSource("@alice:localhost")

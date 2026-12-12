@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -417,6 +418,7 @@ private fun ServerRail(
                 label = label,
                 active = server.id == state.selectedServerId,
                 description = server.name,
+                unreadIndicators = server.unreadIndicators,
                 onClick = { store.selectServer(server.id) },
             )
         }
@@ -458,6 +460,7 @@ private fun ServerDot(
     label: String,
     active: Boolean,
     description: String,
+    unreadIndicators: UnreadIndicators = UnreadIndicators(),
     onClick: () -> Unit,
 ) {
     TooltipBox(
@@ -466,16 +469,28 @@ private fun ServerDot(
         state = rememberTooltipState(),
     ) {
         Box(
-            modifier =
-                Modifier
-                    .semantics { contentDescription = description }
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(if (active) 16.dp else 24.dp))
-                    .background(if (active) Accent else Color(0xFF2A2D36))
-                    .clickable(onClick = onClick),
+            Modifier
+                .size(48.dp)
+                .semantics { contentDescription = description }
+                .unreadSemantics(unreadIndicators)
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = label, color = TextStrong, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(if (active) 16.dp else 24.dp))
+                    .background(if (active) Accent else Color(0xFF2A2D36)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = label, color = TextStrong, fontWeight = FontWeight.Bold)
+            }
+            if (unreadIndicators.dot) {
+                UnreadDot(Modifier.align(Alignment.CenterStart).offset(x = (-4).dp))
+            }
+            if (unreadIndicators.mentions > 0) {
+                MentionBadge(unreadIndicators.mentions, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp))
+            }
         }
     }
 }
@@ -575,10 +590,12 @@ private fun ChannelRow(
     store: AccountStore,
     onSelect: () -> Unit = {},
 ) {
+    val unreadIndicators = channel.unreadIndicators
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .unreadSemantics(unreadIndicators)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) Color(0xFF343A47) else Color(0xFF2A2E37))
                 .clickable {
@@ -593,12 +610,20 @@ private fun ChannelRow(
         }
         Text(
             text = if (directMessage) channel.name else "#${channel.name}",
-            color = TextStrong,
+            color = if (channel.muted) TextMuted else TextStrong,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (unreadIndicators.dot) {
+            Spacer(Modifier.width(8.dp))
+            UnreadDot()
+        }
+        if (unreadIndicators.mentions > 0) {
+            Spacer(Modifier.width(8.dp))
+            MentionBadge(unreadIndicators.mentions)
+        }
     }
 }
 
