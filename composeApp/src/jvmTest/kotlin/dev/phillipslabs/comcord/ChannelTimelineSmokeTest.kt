@@ -49,9 +49,7 @@ class ChannelTimelineSmokeTest {
             MessengerTimelineGate.start().use { fixture ->
                 val probe = TimelineProbe(fixture.messenger)
                 compose.setContent { fixture.ProductionContent() }
-                compose.waitUntil(30_000) {
-                    compose.onAllNodes(hasText("Gate A message 39")).fetchSemanticsNodes().isNotEmpty()
-                }
+                assertTimelineMessage(probe, "Gate A message 39")
                 compose.waitUntil(30_000) {
                     compose.onNodeWithTag("timeline").performScrollToIndex(0)
                     compose.onAllNodes(hasText("Gate A message 0")).fetchSemanticsNodes().isNotEmpty()
