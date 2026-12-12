@@ -138,16 +138,10 @@ private fun MessageTimeline(
             displayElements.lastOrNull {
                 it is TimelineElementHolderViewModel
             } as? TimelineElementHolderViewModel,
-        scrollTo = scrollTo,
         canLoadAfter = vm.canLoadAfter,
         onMarkAsRead = vm::markAsRead,
     )
-    LaunchedEffect(vm) {
-        // Messenger restores the read anchor first. Reveal the latest messages on opening the Channel.
-        vm.elements.first { it.isNotEmpty() }
-        vm.scrollTo.first { it == null }
-        vm.jumpToEndOfTimeline()
-    }
+    LaunchedEffect(vm) { revealLatestMessages(vm) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var pendingSendAfter by remember { mutableStateOf<String?>(null) }
     val latestOutgoing = displayElements.lastOrNull { it.isByMe }
@@ -209,18 +203,26 @@ private fun MessageTimeline(
     }
 }
 
+private suspend fun revealLatestMessages(vm: TimelineViewModel) {
+    val initialTarget = vm.scrollTo.filterNotNull().first()
+    vm.elements.first { elements -> elements.any { it.key == initialTarget } }
+    vm.scrollTo.first { it == null }
+    val canLoadAfter = vm.canLoadAfter.filterNotNull().first()
+    val latest = vm.elements.value.lastOrNull { it is TimelineElementHolderViewModel }
+    // Messenger starts at the latest event when there is no earlier read anchor to restore.
+    if (canLoadAfter || latest?.key != initialTarget) vm.jumpToEndOfTimeline()
+}
+
 /** The foreground timeline acknowledges the latest synced message once it is visible. */
 @Composable
 private fun TimelineReadViewport(
     list: LazyListState,
     latestHolder: TimelineElementHolderViewModel?,
-    scrollTo: String?,
     canLoadAfter: StateFlow<Boolean?>,
     onMarkAsRead: suspend (String) -> Unit,
 ) {
     val window = LocalWindowInfo.current
     val forwardHistoryRemaining by canLoadAfter.collectAsState()
-    val canMark by rememberUpdatedState(forwardHistoryRemaining == false && scrollTo == null)
     val latestMessage = latestHolder?.element?.collectAsState()?.value
     val latestMessageKey by rememberUpdatedState(
         latestHolder?.key?.takeIf { latestMessage is TimelineElementViewModel.Message<*> },
@@ -228,10 +230,11 @@ private fun TimelineReadViewport(
     LaunchedEffect(list, window, onMarkAsRead) {
         snapshotFlow {
             latestMessageKey?.takeIf { key ->
-                window.isWindowFocused && canMark && list.layoutInfo.visibleItemsInfo.any { it.key == key }
+                window.isWindowFocused && forwardHistoryRemaining == false &&
+                    list.layoutInfo.visibleItemsInfo.any { it.key == key }
             }
         }.filterNotNull().conflate().collect { latestVisible ->
-            if (window.isWindowFocused && canMark && latestMessageKey == latestVisible) {
+            if (window.isWindowFocused && forwardHistoryRemaining == false && latestMessageKey == latestVisible) {
                 onMarkAsRead(latestVisible)
             }
         }

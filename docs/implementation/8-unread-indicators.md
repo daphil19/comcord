@@ -12,8 +12,11 @@ notifications fully off suppresses both indicators.
 The selected, foreground Channel opens at the latest messages after Messenger
 restores its read anchor. In the manual viewport, Comcord calls Messenger
 4.12.1's `markAsRead` when the newest synced message at the live edge is visible
-in a focused window. Reading older history keeps newer messages unread.
-Messenger owns writing and comparing read markers. Compact navigation and
+in a focused window. The viewport can report a visible message while the SDK
+still waits for a scroll acknowledgement. If Messenger already opened at the
+live edge, Comcord skips a duplicate jump to the same event. Reading older
+history keeps newer messages unread. Messenger owns writing and comparing read
+markers. Compact navigation and
 backgrounding still dispose the timeline when it is hidden.
 
 Trixnity Client 5.12.2 does not calculate local highlights in a never-read
