@@ -2,10 +2,10 @@ package dev.phillipslabs.comcord
 
 /** Child links alone define membership. Each walk owns its visited set, so cycles terminate. */
 internal fun MatrixDirectory.projectDirectory(): RoomDirectoryState {
-    val spacesById = spaces.associateBy { it.id }
+    val spacesById = (discoverableSpaces + spaces).associateBy { it.id }
     val directIds = directMessages.mapTo(mutableSetOf()) { it.id }
     val joinedChannels = channels.filter { it.id !in directIds }
-    val channelsById = joinedChannels.associateBy { it.id }
+    val channelsById = (joinableChannels.filter { it.id !in directIds } + joinedChannels).associateBy { it.id }
     val nestedSpaceIds = spaces.flatMap { it.children }.map { it.id }.toSet()
     val servers = spaces.filter { it.id !in nestedSpaceIds }.sortedBy { it.name }
     val uncategorized =

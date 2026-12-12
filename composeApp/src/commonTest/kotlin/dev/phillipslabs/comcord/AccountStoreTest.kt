@@ -14,6 +14,54 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountStoreTest {
     @Test
+    fun joinableChannelsStayInTheirServerAndSelectionBecomesJoinedAfterSync() =
+        runTest {
+            val source = FakeMatrixSource("alice")
+            val store = AccountStore(source, backgroundScope)
+            val preview =
+                RoomUi(
+                    "preview",
+                    "Preview",
+                    unread = true,
+                    mentionCount = 2,
+                    preview = ChannelPreviewSummary(joinRule = "Public"),
+                )
+            val muted = RoomUi("muted", "Muted", muted = true)
+            val server = SpaceSnapshot("server", "Server", listOf(SpaceChild("muted"), SpaceChild("category")))
+            val category = SpaceSnapshot("category", "Category", listOf(SpaceChild("preview")))
+            val snapshot =
+                MatrixDirectory(
+                    channels = listOf(muted),
+                    spaces = listOf(server),
+                    joinableChannels = listOf(preview),
+                    discoverableSpaces = listOf(category),
+                )
+            source.emitSnapshot(snapshot)
+            runCurrent()
+
+            val allRooms = store.state.value
+            assertEquals(listOf(RailDestinationUi("server", "Server")), allRooms.directory.servers)
+            assertEquals(listOf(muted), allRooms.rooms)
+            store.selectRoom(preview.id)
+            assertNull(store.state.value.selectedRoom)
+
+            store.selectServer(server.id)
+            val serverState = store.state.value
+            assertEquals(listOf(muted), serverState.uncategorizedChannels)
+            assertEquals(listOf(CategoryUi(category.id, category.name, listOf(preview))), serverState.categories)
+            store.selectRoom(preview.id)
+            assertEquals(preview, store.state.value.selectedRoom)
+
+            val joined = RoomUi("preview", "Joined")
+            source.emitSnapshot(snapshot.copy(channels = listOf(muted, joined)))
+            runCurrent()
+
+            val joinedState = store.state.value
+            assertEquals(joined, joinedState.selectedRoom)
+            assertEquals(listOf(CategoryUi(category.id, category.name, listOf(joined))), joinedState.categories)
+        }
+
+    @Test
     fun sharedUnreadChannelUpdatesBothServersAndAllRooms() =
         runTest {
             val source = FakeMatrixSource("alice")

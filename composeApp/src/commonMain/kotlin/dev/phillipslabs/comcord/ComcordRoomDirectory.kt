@@ -76,7 +76,8 @@ internal fun observeRoomDirectory(matrixClient: MatrixClient): Flow<MatrixDirect
             .map { rooms ->
                 rooms.filter(Room::isJoinedConversation).associate { it.roomId to it.encrypted }
             }.distinctUntilChanged()
-    return combine(directory, observeConversationUnread(matrixClient, joinedConversations)) { snapshot, unread ->
+    val indicators = observeConversationUnread(matrixClient, joinedConversations)
+    return combine(directory.withChannelDiscovery(matrixClient), indicators) { snapshot, unread ->
         snapshot.copy(
             channels = snapshot.channels.map { unread[it.id]?.applyTo(it) ?: it },
             directMessages = snapshot.directMessages.map { unread[it.id]?.applyTo(it) ?: it },
@@ -101,7 +102,13 @@ private fun observeChildren(
                         combine(
                             states.map { (id, event) ->
                                 event.map { state ->
-                                    state?.content?.takeIf { it.via.isNotEmpty() }?.let { SpaceChild(id, it.order) }
+                                    state?.content?.takeIf { it.via.isNotEmpty() }?.let {
+                                        SpaceChild(
+                                            id,
+                                            it.order,
+                                            it.via,
+                                        )
+                                    }
                                 }
                             },
                         ) { links -> space.roomId.full to links.filterNotNull() }

@@ -48,9 +48,20 @@ data class RoomUi(
     val unread: Boolean = false,
     val mentionCount: Int = 0,
     val muted: Boolean = false,
+    val preview: ChannelPreviewSummary? = null,
 ) {
-    val unreadIndicators: UnreadIndicators get() = UnreadIndicators(dot = unread && !muted, mentions = mentionCount)
+    val unreadIndicators: UnreadIndicators get() =
+        if (preview == null) UnreadIndicators(dot = unread && !muted, mentions = mentionCount) else UnreadIndicators()
 }
+
+data class ChannelPreviewSummary(
+    val joinRule: String,
+    val topic: String? = null,
+    val memberCount: Long? = null,
+    val worldReadable: Boolean = false,
+    val canJoin: Boolean = false,
+    val via: Set<String> = emptySet(),
+)
 
 data class RoomDirectoryState(
     val servers: List<RailDestinationUi>,
@@ -67,12 +78,14 @@ fun emptyRoomDirectory() =
         syncStateLabel = "Starting sync",
     )
 
-/** Joined Matrix state, without SDK types or parent claims. */
+/** Matrix directory state, without SDK types or parent claims. */
 data class MatrixDirectory(
     val channels: List<RoomUi> = emptyList(),
     val spaces: List<SpaceSnapshot> = emptyList(),
     val directMessages: List<RoomUi> = emptyList(),
     val syncStateLabel: String = "Starting sync",
+    val joinableChannels: List<RoomUi> = emptyList(),
+    val discoverableSpaces: List<SpaceSnapshot> = emptyList(),
 )
 
 data class SpaceSnapshot(
@@ -84,6 +97,7 @@ data class SpaceSnapshot(
 data class SpaceChild(
     val id: String,
     val order: String? = null,
+    val via: Set<String> = emptySet(),
 )
 
 data class CategoryUi(

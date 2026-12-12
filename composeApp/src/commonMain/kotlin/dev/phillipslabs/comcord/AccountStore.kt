@@ -23,10 +23,20 @@ data class AccountState(
     val categories: List<CategoryUi> get() = directory.categoriesByServer[selectedServerId].orEmpty()
     val uncategorizedChannels: List<RoomUi> get() = directory.channelsByServer[selectedServerId].orEmpty()
     val rooms: List<RoomUi> get() = uncategorizedChannels + categories.flatMap { it.channels }
-    val selectedRoom: RoomUi? get() =
-        directory.channelsByServer.values
+    val selectedRoom: RoomUi? get() = directory.findRoom(selectedRoomId)
+}
+
+private fun RoomDirectoryState.findRoom(id: String?): RoomUi? {
+    if (id == null) return null
+    return channelsByServer.values
+        .asSequence()
+        .flatten()
+        .firstOrNull { it.id == id }
+        ?: categoriesByServer.values
+            .asSequence()
             .flatten()
-            .firstOrNull { it.id == selectedRoomId }
+            .flatMap { it.channels }
+            .firstOrNull { it.id == id }
 }
 
 /** Own one store and its scope per Account; cancel the scope when its Account UI leaves. */
@@ -52,9 +62,7 @@ class AccountStore(
                                     ?: updated.destinations.firstOrNull { it.id == ALL_ROOMS_VIEW_ID }?.id
                                     ?: updated.destinations.firstOrNull()?.id,
                             selectedRoomId =
-                                current.selectedRoomId.takeIf { id ->
-                                    directory.channelsByServer.values.any { rooms -> rooms.any { it.id == id } }
-                                },
+                                current.selectedRoomId.takeIf { directory.findRoom(it) != null },
                         )
                     }
                 }
